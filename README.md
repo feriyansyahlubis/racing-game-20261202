@@ -27,7 +27,9 @@ then press **Enter** or click to race.
   an S-bend and a sweeping carousel. The minimap reads as this track and no other.
 - **Six cars** — you plus five rivals (VEX, JUNO, MIRA, ORIN, KETT), each with its own
   colour, silhouette, top speed and cornering nerve, so the field plays differently
-  car to car. A rubber band keeps the field close for the whole race.
+  car to car. A smooth rubber band — faster when behind, slower when ahead, no stepped
+  jumps, and it lifts the top-speed cap so the boost is real on the straights — keeps
+  the field close for the whole race.
 - **Real racing rules** — 3 laps, lap counter, live position (1st–6th), race clock, best
   lap, and a chequered start/finish line that actually banks laps. Cut the line the
   wrong way and it does not count.
@@ -43,7 +45,7 @@ then press **Enter** or click to race.
 Deterministic scenes, rendered headless from the game's own code (`?shot=race|start|drift|finish&seed=7`):
 
 1. `1-race.jpg` — mid-race on lap 3, full HUD
-2. `2-title.jpg` — title screen over the starting grid
+2. `2-title.jpg` — title screen over the starting grid, under the countdown lights
 3. `3-drift.jpg` — a corner taken sideways, smoke and skid marks
 4. `4-finish.jpg` — the race-over standings board
 

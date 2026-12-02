@@ -23,6 +23,7 @@ export function createCar(driver, x, y, angle, s) {
     slip: 0,
     throttle: 0,
     steer: 0,
+    rubberBand: 1,
     lap: 1,
     lapStart: 0,
     lastLapMs: 0,
@@ -48,7 +49,7 @@ export function stepCar(car, dt, events) {
   } else {
     car.speed = forwardSpeed - forwardSpeed * 0.35 * dt;
   }
-  const maxFwd = CAR.maxSpeed * (car.driver.topSpeed || 1);
+  const maxFwd = CAR.maxSpeed * (car.driver.topSpeed || 1) * (car.rubberBand || 1);
   if (car.speed > maxFwd) car.speed = maxFwd;
   if (car.speed < -CAR.maxReverse) car.speed = -CAR.maxReverse;
 
@@ -95,7 +96,7 @@ export function stepCar(car, dt, events) {
     car.vx *= 1 - CAR.offTrackDrag * dt;
     car.vy *= 1 - CAR.offTrackDrag * dt;
     car.speed *= 1 - CAR.offTrackDrag * dt;
-    if (events && Math.abs(car.speed) > 120) events.push({ kind: 'dust', x: car.x, y: car.y });
+    if (events && Math.abs(car.speed) > 120) events.push({ kind: 'dust', x: car.x, y: car.y, speed: Math.abs(car.speed) });
   }
   if (offLine > TRACK.halfWidth + 26) {
     // The wall: push back onto the asphalt, bleed speed, throw sparks.

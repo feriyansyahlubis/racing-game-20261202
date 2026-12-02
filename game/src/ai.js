@@ -29,13 +29,22 @@ export function driveAI(car, dt, playerProgress, random) {
   // ~0.12 on a gentle sweeper, ~0 on a straight.
   const curve = Math.abs(curvatureAhead(car.s, 140 + speed * 0.5));
   const cornerSpeed = CAR.maxSpeed * driver.topSpeed * (curve > 0.4 ? 0.45 : curve > 0.2 ? 0.62 : curve > 0.08 ? 0.82 : 1);
-  let targetSpeed = Math.min(CAR.maxSpeed * driver.topSpeed, cornerSpeed);
-  // Rubber band: a rival far behind finds real extra pace, one far ahead eases off, so
-  // the field stays close for a whole race instead of spreading out.
+  // Rubber band, smooth in the gap to the player instead of stepped: a rival far behind
+  // finds real extra pace, one far ahead eases off, so the field stays close for a whole
+  // race instead of spreading out — and because the factor is continuous, the pace never
+  // jumps as a car crosses a threshold. It also lifts the car's own top-speed cap (see
+  // stepCar): without that, the boost could never be reached on a straight, where the
+  // car already sits at its cap, and the band would only ever bite in the corners.
+  // A dead zone around the player matters as much as the slope: a rival a car length
+  // ahead must NOT be slowed, or it becomes a rolling roadblock the player keeps
+  // bumping into, and a rival a car length behind must NOT be boosted into its bumper
+  // — the concertina that costs both cars time. Only a genuinely dropped or escaped
+  // car gets its pace touched.
   const gap = playerProgress - car.totalProgress;
-  if (gap > 1500) targetSpeed *= 1.16;
-  else if (gap > 300) targetSpeed *= 1.09;
-  else if (gap < -300) targetSpeed *= 0.93;
+  const beyond = Math.abs(gap) <= 400 ? 0 : gap - Math.sign(gap) * 400;
+  const band = Math.max(0.9, Math.min(1.16, 1 + beyond / 9000));
+  car.rubberBand = band;
+  let targetSpeed = Math.min(CAR.maxSpeed * driver.topSpeed, cornerSpeed) * band;
   // Each driver has a nerve: the timid lift a touch earlier, the bold hold on longer.
   targetSpeed *= 0.97 + driver.nerve * 0.05;
 

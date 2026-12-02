@@ -135,7 +135,8 @@ function runGame() {
         stepRace(race, STEP, drive);
         renderer.updateEffects(race, STEP);
         if (race.phase === PHASE_COUNTDOWN && race.lights !== prevLights) {
-          audio.countdownBeep(race.lights === 3);
+          // One beep per light; the high GO beep belongs to the green light alone.
+          audio.countdownBeep(false);
         }
         if (prevPhase === PHASE_COUNTDOWN && race.phase === PHASE_RACING) {
           audio.countdownBeep(true);

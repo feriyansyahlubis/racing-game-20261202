@@ -242,6 +242,27 @@ function panel(c, x, y, w, h) {
   c.fill();
 }
 
+function drawCountdownLights(c, race, at) {
+  const cx = at?.cx ?? VIEW.width / 2;
+  const cy = at?.cy ?? 120;
+  const r = at?.r ?? 22;
+  for (let i = 0; i < 3; i += 1) {
+    c.beginPath();
+    c.arc(cx - (r + 34) + i * (r + 34), cy, r, 0, Math.PI * 2);
+    c.fillStyle = i < race.lights ? '#ff2e2e' : 'rgba(255,255,255,0.25)';
+    c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.5)';
+    c.lineWidth = 3;
+    c.stroke();
+  }
+  if (at?.label === false) return;
+  c.fillStyle = PALETTE.hudText;
+  c.font = `800 22px ${FONT}`;
+  c.textAlign = 'center';
+  c.fillText('GET READY', cx, cy + 56);
+  c.textAlign = 'left';
+}
+
 function drawHud(c, race, screen, best) {
   const player = race.player;
   const kmh = Math.round(Math.abs(player.speed) * 0.42);
@@ -286,22 +307,19 @@ function drawHud(c, race, screen, best) {
   c.font = `600 13px ${FONT}`;
   c.fillText(player.offTrack ? 'OFF TRACK' : player.drifting ? 'DRIFT!' : 'DUSTLINE CIRCUIT', VIEW.width - 192, 102);
   // Countdown lights.
-  if (race.phase === PHASE_COUNTDOWN) {
-    const cx = VIEW.width / 2;
-    const cy = 120;
-    for (let i = 0; i < 3; i += 1) {
-      c.beginPath();
-      c.arc(cx - 56 + i * 56, cy, 22, 0, Math.PI * 2);
-      c.fillStyle = i < race.lights ? '#ff2e2e' : 'rgba(255,255,255,0.25)';
-      c.fill();
-      c.strokeStyle = 'rgba(0,0,0,0.5)';
-      c.lineWidth = 3;
-      c.stroke();
-    }
-    c.fillStyle = PALETTE.hudText;
-    c.font = `800 22px ${FONT}`;
+  if (race.phase === PHASE_COUNTDOWN) drawCountdownLights(c, race);
+  // GO! — the green light, held on screen for a beat so the start reads.
+  if (race.phase === PHASE_RACING && race.goFlash > 0) {
+    const alpha = Math.min(1, race.goFlash);
+    c.save();
+    c.globalAlpha = alpha;
+    c.font = `800 72px ${FONT}`;
     c.textAlign = 'center';
-    c.fillText('GET READY', cx, cy + 56);
+    c.fillStyle = 'rgba(0,0,0,0.55)';
+    c.fillText('GO!', VIEW.width / 2 + 4, 304);
+    c.fillStyle = PALETTE.hudAccent;
+    c.fillText('GO!', VIEW.width / 2, 300);
+    c.restore();
     c.textAlign = 'left';
   }
   // Lap flash.
@@ -426,7 +444,10 @@ function drawOver(c, race) {
 export function updateEffects(race, dt) {
   for (const event of race.events) {
         if (event.kind === 'dust') {
-          for (let i = 0; i < 2; i += 1) {
+          // Faster through the dirt, more dust: a slow crawl kicks up almost
+          // nothing, flat out throws a proper cloud.
+          const count = 2 + Math.min(3, Math.floor((event.speed || 0) / 240));
+          for (let i = 0; i < count; i += 1) {
             race.particles.push({
               kind: 'dust',
               x: event.x + (race.random() - 0.5) * 24,
@@ -595,8 +616,13 @@ export function createRenderer(canvas) {
         }
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (screen === SCREEN_TITLE) drawTitle(ctx, race, best);
-      else {
+      if (screen === SCREEN_TITLE) {
+        drawTitle(ctx, race, best);
+        // The staged start shows the grid under the lights, so the lights draw
+        // above the title overlay — tucked above the title, without a label, so
+        // they never strike through the title text.
+        if (race.phase === PHASE_COUNTDOWN) drawCountdownLights(ctx, race, { cx: VIEW.width / 2, cy: 68, r: 19, label: false });
+      } else {
         drawHud(ctx, race, screen, best);
         if (screen === SCREEN_PAUSED) drawPaused(ctx);
         if (screen === SCREEN_OVER) drawOver(ctx, race);

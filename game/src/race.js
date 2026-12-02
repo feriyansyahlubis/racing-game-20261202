@@ -46,6 +46,7 @@ export function createRace(seed) {
     timeMs: 0,
     lapFlash: 0,
     lapFlashText: '',
+    goFlash: 0,
     positionFlash: 0,
     events: [],
     particles: [],
@@ -72,6 +73,7 @@ export function startCountdown(race) {
 export function startRace(race) {
   race.phase = PHASE_RACING;
   race.timeMs = 0;
+  race.goFlash = 1.4;
   for (const car of race.cars) {
     car.lapStart = 0;
     car.halfLapPassed = false;
@@ -84,7 +86,14 @@ function progressOf(car) {
 }
 
 function rankCars(race) {
-  return [...race.cars].sort((a, b) => progressOf(b) - progressOf(a));
+  // A car that has finished keeps its finishing place: its progress along the lap
+  // freezes at the line, so ranking finished cars by progress would drop the winner
+  // to last while the rest of the field is still on its final lap.
+  return [...race.cars].sort((a, b) => {
+    if (a.finished !== b.finished) return a.finished ? -1 : 1;
+    if (a.finished) return a.finishMs - b.finishMs;
+    return progressOf(b) - progressOf(a);
+  });
 }
 
 export function playerPosition(race) {
@@ -158,6 +167,7 @@ export function stepRace(race, dt, playerInput) {
   }
   // A rival that fell a lap behind the leader is lapped, not lost: keep it racing.
   if (race.lapFlash > 0) race.lapFlash -= dt;
+  if (race.goFlash > 0) race.goFlash -= dt;
   if (race.positionFlash > 0) race.positionFlash -= dt;
   const pos = playerPosition(race);
   if (race.lastPosition !== undefined && pos !== race.lastPosition) race.positionFlash = 1.2;

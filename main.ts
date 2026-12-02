@@ -12,7 +12,7 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,17 +38,125 @@ const caps: DossierCaps = {
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
+let dossierWritten = false;
 try {
   writeFileSync(
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  dossierWritten = true;
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+/** One screenshot may be at most 256 KiB — the scorer's cap. */
+const SCREENSHOT_MAX_BYTES = 262144;
+
+if (dossierWritten) {
+  const problems = verifyOutput(out);
+  if (problems.length > 0) {
+    console.error(['main.ts: output validation failed:', ...problems.map((p) => `  ${p}`)].join('\n'));
+    process.exitCode = 1;
+  } else {
+    summarizeOutput(out);
+  }
+}
+
+// ---- output validation and build summary (added for Dustline Grand Prix) ----
+
+/**
+ * Checks the finished output tree: dossier.json exists and parses as a JSON object, game/index.html
+ * exists, and every screenshot in screenshots/ exists, is a PNG or JPEG by its magic bytes, and is
+ * under the 256 KiB cap. Returns one plain-language problem per failure, or an empty list.
+ */
+function verifyOutput(outDir: string): string[] {
+  const problems: string[] = [];
+  const dossierPath = join(outDir, 'dossier.json');
+  if (!existsSync(dossierPath)) {
+    problems.push('dossier.json is missing from the output');
+  } else {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(dossierPath, 'utf8'));
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        problems.push('dossier.json is not a JSON object');
+      }
+    } catch (err) {
+      problems.push(`dossier.json is not valid JSON: ${(err as Error).message}`);
+    }
+  }
+  if (!existsSync(join(outDir, 'game', 'index.html'))) {
+    problems.push('game/index.html is missing from the output');
+  }
+  const shotsDir = join(outDir, 'screenshots');
+  if (!existsSync(shotsDir)) {
+    problems.push('screenshots/ is missing from the output');
+  } else {
+    const shots = readdirSync(shotsDir, { withFileTypes: true })
+      .filter((e) => e.isFile() && !e.name.startsWith('.'))
+      .map((e) => e.name)
+      .sort();
+    if (shots.length === 0) problems.push('screenshots/ holds no image');
+    for (const name of shots) {
+      const path = join(shotsDir, name);
+      const bytes = lstatSync(path).size;
+      if (bytes > SCREENSHOT_MAX_BYTES) {
+        problems.push(`screenshots/${name} is ${bytes.toLocaleString('en-US')} bytes (max ${SCREENSHOT_MAX_BYTES.toLocaleString('en-US')})`);
+      }
+      const head = Buffer.alloc(8);
+      const fd = openSync(path, 'r');
+      try {
+        readSync(fd, head, 0, 8, 0);
+      } finally {
+        closeSync(fd);
+      }
+      const isPng = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+      const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+      if (!isPng && !isJpeg) problems.push(`screenshots/${name} is neither a PNG nor a JPEG`);
+    }
+  }
+  return problems;
+}
+
+/** Prints the build summary: game file count and total bytes, each screenshot with its size, and dossier.json's size. */
+function summarizeOutput(outDir: string): void {
+  const countTree = (dir: string): { files: number; bytes: number } => {
+    let files = 0;
+    let bytes = 0;
+    const stack = [dir];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      for (const e of readdirSync(current, { withFileTypes: true })) {
+        const path = join(current, e.name);
+        if (e.isDirectory()) stack.push(path);
+        else if (e.isFile()) {
+          files++;
+          bytes += lstatSync(path).size;
+        }
+      }
+    }
+    return { files, bytes };
+  };
+  const game = countTree(join(outDir, 'game'));
+  const shots = readdirSync(join(outDir, 'screenshots'), { withFileTypes: true })
+    .filter((e) => e.isFile() && !e.name.startsWith('.'))
+    .map((e) => e.name)
+    .sort();
+  const shotLines = shots.map((name) => {
+    const bytes = lstatSync(join(outDir, 'screenshots', name)).size;
+    return `  screenshots/${name}: ${bytes.toLocaleString('en-US')} bytes`;
+  });
+  const dossierBytes = lstatSync(join(outDir, 'dossier.json')).size;
+  console.log([
+    'build summary:',
+    `  game/: ${game.files} files, ${game.bytes.toLocaleString('en-US')} bytes`,
+    `  screenshots/: ${shots.length} image(s)`,
+    ...shotLines,
+    `  dossier.json: ${dossierBytes.toLocaleString('en-US')} bytes`,
+  ].join('\n'));
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
